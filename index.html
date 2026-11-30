@@ -244,6 +244,10 @@ textarea.num-input{resize:vertical;min-height:72px}
 .confirm-row .k{color:var(--ink-tertiary);flex-shrink:0}
 .confirm-row .v{color:var(--ink);font-weight:600;text-align:right;word-break:break-word}
 
+.ev-list{flex:0 0 100%;display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.ev-list:empty{display:none}
+.ev-chip{display:inline-flex;align-items:center;gap:6px;background:rgba(127,127,127,.14);border-radius:10px;padding:4px 10px;font-size:16px}
+.ev-chip input{border:0;background:transparent;font:inherit;color:inherit;padding:0;min-width:0}
 /* ---- โมดอล Losstime / NG ---- */
 .modal-total{position:sticky;top:0;z-index:6;display:flex;justify-content:space-between;align-items:center;background:var(--primary-light);color:var(--primary-text-on-light);border-radius:10px;padding:10px 14px;margin-bottom:10px;font-weight:600;font-size:18px}
 .modal-total .num{font-size:24px;font-weight:700}
@@ -1454,7 +1458,7 @@ function wtSnapshot(){ // เก็บเวลาเริ่ม/สิ้น�
   c.rows.forEach(function(r){
     if(r.picked){picked.push(r.p.id);items.push({id:r.p.id,label:r.p.label,at:r.p.at||'',min:r.p.min})}
   });
-  return {start:wtStart,end:wtEnd,total:c.total,deduct:c.deduct,picked:picked,items:items};
+  return {start:wtStart,end:wtEnd,total:c.total,deduct:c.deduct,picked:picked,items:items,events:evData.map(function(e){return {k:e.k,g:e.g,n:e.n,q:e.q,t:e.t}})};
 }
 function wtRestore(w){ // คืนค่าเวลาเริ่ม/สิ้นสุดและปุ่มลบที่เคยกดไว้ (รายการเก่าที่ไม่มีข้อมูลนี้ = wtLegacy)
   if(!w||typeof w!=='object'||!w.start||!w.end){wtLegacy=true;return}
@@ -1686,7 +1690,7 @@ function saveDraft(){
   var m=lsGet(LS_DRAFT,{}),w=wtSnapshot();
   m[draftKey()]={ts:Date.now(),clientId:currentClientId,date:$('dateField').value,shift:currentShift,dayNight:currentDayNight,
     emps:Array.from(selectedEmps),part:partValue,totalPcs:$('totalPcs').value,machineIssue:$('machineIssue').value,
-    wt:{start:w.start,end:w.end,picked:w.picked},dt:dtData,ng:ngData,ngNote:ngNote,dtNote:dtNote,lot1:ngLotNumber,lot2:ngLotNumber2};
+    wt:{start:w.start,end:w.end,picked:w.picked},dt:dtData,ng:ngData,ev:evData,ngNote:ngNote,dtNote:dtNote,lot1:ngLotNumber,lot2:ngLotNumber2};
   lsSet(LS_DRAFT,m);
 }
 function scheduleDraft(){if(draftTimer)clearTimeout(draftTimer);draftTimer=setTimeout(saveDraft,700)}
@@ -1705,6 +1709,7 @@ function restoreDraft(){
   if(d.wt)wtRestore(d.wt);wtRender();
   Object.keys(dtData).forEach(function(c){Object.keys(dtData[c]).forEach(function(k){dtData[c][k]=(d.dt&&d.dt[c]&&parseInt(d.dt[c][k]))||0})});
   rebuildNgData(currentProcess,d.ng);
+  evData=Array.isArray(d.ev)?d.ev:[];
   ngNote=d.ngNote||'';dtNote=d.dtNote||'';ngLotNumber=d.lot1||'';ngLotNumber2=d.lot2||'';
   if(d.clientId)currentClientId=d.clientId;
   updateDtBadge();renderNgButtons();updateLiveSummary();
@@ -1778,6 +1783,7 @@ function populateFormFromRecord(r){
     });
   });
   rebuildNgData(r.process||currentProcess,r.ng);
+  evData=(r.workTime&&Array.isArray(r.workTime.events))?JSON.parse(JSON.stringify(r.workTime.events)):[];
   ngNote=r.ngNote||'';ngLotNumber=r.lotNumber||'';ngLotNumber2=r.lotNumber2||'';
   dtNote=r.downtimeNote||'';
   updateDtBadge();
@@ -2023,6 +2029,34 @@ function submitPromptDialog(){
 }
 
 /* ================== Losstime / NG ================== */
+/* เหตุการณ์ NG / Loss Time พร้อมเวลา: ยอดรวมยังใช้ dtData/ngData เหมือนเดิม
+   กด + หรือพิมพ์เพิ่ม = บันทึกเหตุการณ์ใหม่ด้วยเวลาปัจจุบัน (แก้เวลาได้ที่แถบเวลาใต้รายการ) ลดตัวเลข = ตัดออกจากเหตุการณ์ล่าสุด */
+var evData=[]; // [{k:'dt'|'ng', g:หมวด/เครื่อง, n:ประเภท, q:จำนวน, t:'HH:MM'}]
+function nowHM(){var d=new Date();return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)}
+function evList(k,g,n){return evData.filter(function(e){return e.k===k&&e.g===g&&e.n===n})}
+function evAdjust(k,g,n,delta){
+  if(!delta)return;
+  var list=evList(k,g,n);
+  if(delta>0){
+    var last=list[list.length-1],t=nowHM();
+    if(last&&last.t===t)last.q+=delta;else evData.push({k:k,g:g,n:n,q:delta,t:t});
+    return;
+  }
+  var need=-delta;
+  for(var i=list.length-1;i>=0&&need>0;i--){var take=Math.min(list[i].q,need);list[i].q-=take;need-=take}
+  evData=evData.filter(function(e){return e.q>0});
+}
+function evRender(box,ev,n){
+  if(!box||!ev)return;
+  box.innerHTML='';
+  evList(ev.k,ev.g,n).forEach(function(e){
+    var chip=document.createElement('label');chip.className='ev-chip';
+    var ti=document.createElement('input');ti.type='time';ti.value=e.t||'';
+    ti.onchange=function(){e.t=ti.value};
+    chip.appendChild(ti);chip.appendChild(document.createTextNode('\u00d7 '+e.q));
+    box.appendChild(chip);
+  });
+}
 function makeCounter(obj,cat,name,opts){
   opts=opts||{};
   var holder=cat?obj[cat]:obj;
@@ -2039,10 +2073,12 @@ function makeCounter(obj,cat,name,opts){
 
   function getVal(){return parseInt(inp.value)||0}
   function notify(){if(opts.onChange)opts.onChange()}
-  function setVal(v){v=Math.max(0,v);holder[name]=v;inp.value=v?v:'';notify()}
+  var evBox=document.createElement('div');evBox.className='ev-list';
+  function track(o){if(opts.ev)evAdjust(opts.ev.k,opts.ev.g,name,(holder[name]||0)-o);evRender(evBox,opts.ev,name)}
+  function setVal(v){v=Math.max(0,v);var o=holder[name]||0;holder[name]=v;inp.value=v?v:'';track(o);notify()}
   minus.onclick=function(){setVal(getVal()-1)};
   plus.onclick=function(){setVal(getVal()+1)};
-  inp.oninput=function(){var v=parseInt(inp.value);holder[name]=(isNaN(v)||v<0)?0:v;notify()};
+  inp.oninput=function(){var v=parseInt(inp.value),o=holder[name]||0;holder[name]=(isNaN(v)||v<0)?0:v;track(o);notify()};
   inp.onblur=function(){inp.value=holder[name]?holder[name]:''};
 
   counter.appendChild(minus);counter.appendChild(inp);counter.appendChild(plus);
@@ -2052,6 +2088,7 @@ function makeCounter(obj,cat,name,opts){
     counter.appendChild(qb);
   });
   row.appendChild(nameSpan);row.appendChild(counter);
+  if(opts.ev){row.style.flexWrap='wrap';row.appendChild(evBox);evRender(evBox,opts.ev,name)}
   return row;
 }
 
@@ -2094,7 +2131,7 @@ function buildDtContent(){
     head.appendChild(title);head.appendChild(right);
     head.onclick=function(){item.classList.toggle('open')};
     var body=document.createElement('div');body.className='acc-body';
-    Object.keys(dtData[cat]).forEach(function(name){body.appendChild(makeCounter(dtData,cat,name,{quick:[5,10,30,60],onChange:refreshDt}))});
+    Object.keys(dtData[cat]).forEach(function(name){body.appendChild(makeCounter(dtData,cat,name,{quick:[5,10,30,60],onChange:refreshDt,ev:{k:'dt',g:cat}}))});
     item.appendChild(head);item.appendChild(body);
     div.appendChild(item);
   });
@@ -2154,7 +2191,7 @@ function buildNgContent(){
   var lbl=document.createElement('div');lbl.className='cat-label';
   lbl.textContent='ประเภท NG — '+(currentProcess||'')+(currentNgMachine?(' — '+currentNgMachine):'');
   div.appendChild(lbl);
-  Object.keys(target).forEach(function(name){div.appendChild(makeCounter(target,null,name,{quick:[5],onChange:refreshNg}))});
+  Object.keys(target).forEach(function(name){div.appendChild(makeCounter(target,null,name,{quick:[5],onChange:refreshNg,ev:{k:'ng',g:currentNgMachine||''}}))});
 
   var noteLbl=document.createElement('div');noteLbl.className='field-label';noteLbl.style.marginTop='12px';noteLbl.textContent='หมายเหตุ NG';div.appendChild(noteLbl);
   var ta=document.createElement('textarea');ta.className='num-input';ta.id='ngNoteInput';ta.placeholder='รายละเอียดเพิ่มเติม...';ta.value=ngNote;div.appendChild(ta);
@@ -2386,7 +2423,7 @@ function resetForm(){
   ['cycleTimeField','totalPcs','machineIssue'].forEach(function(id){$(id).value=''}); // actualTime ถูกตั้งใหม่โดย wtReset() ใน selectDayNight
   Object.keys(dtData).forEach(function(c){Object.keys(dtData[c]).forEach(function(k){dtData[c][k]=0})});
   rebuildNgData(currentProcess);
-  ngNote='';dtNote='';ngLotNumber='';ngLotNumber2='';
+  ngNote='';dtNote='';ngLotNumber='';ngLotNumber2='';evData=[];
   updateDtBadge();
   renderNgButtons();
   updateLiveSummary();
