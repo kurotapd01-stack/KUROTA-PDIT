@@ -248,6 +248,9 @@ textarea.num-input{resize:vertical;min-height:72px}
 .ev-list:empty{display:none}
 .ev-chip{display:inline-flex;align-items:center;gap:6px;background:rgba(127,127,127,.14);border-radius:10px;padding:4px 10px;font-size:16px}
 .ev-chip input{border:0;background:transparent;font:inherit;color:inherit;padding:0;min-width:0}
+.ev-chip.miss{background:rgba(224,161,0,.25)}
+.ev-chip input[type=number]{width:56px;text-align:center;border:1px solid rgba(127,127,127,.35);border-radius:8px;padding:2px 4px}
+.ev-add{border:1px dashed rgba(127,127,127,.55);background:transparent;border-radius:10px;padding:4px 12px;font-size:16px;color:inherit;min-height:0}
 /* ---- โมดอล Losstime / NG ---- */
 .modal-total{position:sticky;top:0;z-index:6;display:flex;justify-content:space-between;align-items:center;background:var(--primary-light);color:var(--primary-text-on-light);border-radius:10px;padding:10px 14px;margin-bottom:10px;font-weight:600;font-size:18px}
 .modal-total .num{font-size:24px;font-weight:700}
@@ -2038,24 +2041,32 @@ function evAdjust(k,g,n,delta){
   if(!delta)return;
   var list=evList(k,g,n);
   if(delta>0){
-    var last=list[list.length-1],t=nowHM();
-    if(last&&last.t===t)last.q+=delta;else evData.push({k:k,g:g,n:n,q:delta,t:t});
+    var blank=list.filter(function(e){return !e.t})[0];
+    if(blank)blank.q+=delta;else evData.push({k:k,g:g,n:n,q:delta,t:''});
     return;
   }
-  var need=-delta;
-  for(var i=list.length-1;i>=0&&need>0;i--){var take=Math.min(list[i].q,need);list[i].q-=take;need-=take}
+  var need=-delta,order=list.filter(function(e){return !e.t}).concat(list.filter(function(e){return e.t}).reverse());
+  order.forEach(function(e){var take=Math.min(e.q,need);e.q-=take;need-=take});
   evData=evData.filter(function(e){return e.q>0});
 }
-function evRender(box,ev,n){
+function evRender(box,ev,n,onDelta){
   if(!box||!ev)return;
   box.innerHTML='';
-  evList(ev.k,ev.g,n).forEach(function(e){
-    var chip=document.createElement('label');chip.className='ev-chip';
+  var list=evList(ev.k,ev.g,n);
+  list.forEach(function(e){
+    var chip=document.createElement('label');chip.className='ev-chip'+(e.t?'':' miss');
     var ti=document.createElement('input');ti.type='time';ti.value=e.t||'';
-    ti.onchange=function(){e.t=ti.value};
-    chip.appendChild(ti);chip.appendChild(document.createTextNode('\u00d7 '+e.q));
+    ti.onchange=function(){e.t=ti.value;chip.className='ev-chip'+(e.t?'':' miss')};
+    var qi=document.createElement('input');qi.type='number';qi.min='0';qi.setAttribute('inputmode','numeric');qi.value=e.q;
+    qi.onchange=function(){var nq=Math.max(0,parseInt(qi.value)||0),d=nq-e.q;e.q=nq;evData=evData.filter(function(x){return x.q>0});onDelta(d)};
+    chip.appendChild(ti);chip.appendChild(document.createTextNode('×'));chip.appendChild(qi);
     box.appendChild(chip);
   });
+  if(list.length){
+    var add=document.createElement('button');add.type='button';add.className='ev-add';add.textContent='+ เพิ่มเวลา';
+    add.onclick=function(){evData.push({k:ev.k,g:ev.g,n:n,q:1,t:''});onDelta(1)};
+    box.appendChild(add);
+  }
 }
 function makeCounter(obj,cat,name,opts){
   opts=opts||{};
@@ -2074,7 +2085,8 @@ function makeCounter(obj,cat,name,opts){
   function getVal(){return parseInt(inp.value)||0}
   function notify(){if(opts.onChange)opts.onChange()}
   var evBox=document.createElement('div');evBox.className='ev-list';
-  function track(o){if(opts.ev)evAdjust(opts.ev.k,opts.ev.g,name,(holder[name]||0)-o);evRender(evBox,opts.ev,name)}
+  function applyDelta(d){var v=Math.max(0,(holder[name]||0)+d);holder[name]=v;inp.value=v?v:'';evRender(evBox,opts.ev,name,applyDelta);notify()}
+  function track(o){if(opts.ev)evAdjust(opts.ev.k,opts.ev.g,name,(holder[name]||0)-o);evRender(evBox,opts.ev,name,applyDelta)}
   function setVal(v){v=Math.max(0,v);var o=holder[name]||0;holder[name]=v;inp.value=v?v:'';track(o);notify()}
   minus.onclick=function(){setVal(getVal()-1)};
   plus.onclick=function(){setVal(getVal()+1)};
@@ -2088,7 +2100,7 @@ function makeCounter(obj,cat,name,opts){
     counter.appendChild(qb);
   });
   row.appendChild(nameSpan);row.appendChild(counter);
-  if(opts.ev){row.style.flexWrap='wrap';row.appendChild(evBox);evRender(evBox,opts.ev,name)}
+  if(opts.ev){row.style.flexWrap='wrap';row.appendChild(evBox);evRender(evBox,opts.ev,name,applyDelta)}
   return row;
 }
 
