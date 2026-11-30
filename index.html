@@ -249,6 +249,8 @@ textarea.num-input{resize:vertical;min-height:72px}
 .ev-chip{display:inline-flex;align-items:center;gap:6px;background:rgba(127,127,127,.14);border-radius:10px;padding:4px 10px;font-size:16px}
 .ev-chip input{border:0;background:transparent;font:inherit;color:inherit;padding:0;min-width:0}
 .ev-chip.miss{background:rgba(224,161,0,.25)}
+.ev-time{display:inline-flex;align-items:center;gap:3px}
+.ev-time select{font:inherit;color:inherit;background:transparent;border:1px solid rgba(127,127,127,.35);border-radius:8px;padding:4px 2px}
 .ev-chip input[type=number]{width:56px;text-align:center;border:1px solid rgba(127,127,127,.35);border-radius:8px;padding:2px 4px}
 .ev-add{border:1px dashed rgba(127,127,127,.55);background:transparent;border-radius:10px;padding:4px 12px;font-size:16px;color:inherit;min-height:0}
 /* ---- โมดอล Losstime / NG ---- */
@@ -2049,14 +2051,31 @@ function evAdjust(k,g,n,delta){
   order.forEach(function(e){var take=Math.min(e.q,need);e.q-=take;need-=take});
   evData=evData.filter(function(e){return e.q>0});
 }
+/* ช่องเวลาแบบ 24 ชม. (ชั่วโมง 00-23 : นาที 00-59) ไม่ใช้ input type=time เพราะแสดง AM/PM ตามตั้งค่าเครื่อง */
+function evTimeBox(e,done){
+  var box=document.createElement('span');box.className='ev-time';
+  function sel(n,cur){
+    var s=document.createElement('select'),o=document.createElement('option');
+    o.value='';o.textContent='--';s.appendChild(o);
+    for(var i=0;i<n;i++){var v=('0'+i).slice(-2),op=document.createElement('option');op.value=v;op.textContent=v;s.appendChild(op)}
+    s.value=cur||'';return s;
+  }
+  var t=(e.t||'').split(':'),hs=sel(24,t[0]),ms=sel(60,t[1]);
+  function upd(){
+    if(!hs.value)e.t='';else{if(!ms.value)ms.value='00';e.t=hs.value+':'+ms.value}
+    done();
+  }
+  hs.onchange=upd;ms.onchange=upd;
+  box.appendChild(hs);box.appendChild(document.createTextNode(':'));box.appendChild(ms);
+  return box;
+}
 function evRender(box,ev,n,onDelta){
   if(!box||!ev)return;
   box.innerHTML='';
   var list=evList(ev.k,ev.g,n);
   list.forEach(function(e){
     var chip=document.createElement('label');chip.className='ev-chip'+(e.t?'':' miss');
-    var ti=document.createElement('input');ti.type='time';ti.value=e.t||'';
-    ti.onchange=function(){e.t=ti.value;chip.className='ev-chip'+(e.t?'':' miss')};
+    var ti=evTimeBox(e,function(){chip.className='ev-chip'+(e.t?'':' miss')});
     var qi=document.createElement('input');qi.type='number';qi.min='0';qi.setAttribute('inputmode','numeric');qi.value=e.q;
     qi.onchange=function(){var nq=Math.max(0,parseInt(qi.value)||0),d=nq-e.q;e.q=nq;evData=evData.filter(function(x){return x.q>0});onDelta(d)};
     chip.appendChild(ti);chip.appendChild(document.createTextNode('×'));chip.appendChild(qi);
