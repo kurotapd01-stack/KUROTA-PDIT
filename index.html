@@ -1242,6 +1242,16 @@ function installApp(){
 
 function cycleTimeKey(p,part){return String(p||'').trim()+'||'+String(part||'').trim()}
 function isScreeningProcess(p){return String(p||'').toLowerCase().indexOf('screening')>-1}
+/* บังคับกรอกเลข Lot — ทุกกระบวนการ Screening (SOP/SWP/VBA/VOP ทั้ง Screening 1 และ 100)
+   LOT2_REQUIRED=false → บังคับเฉพาะเลข Lot 1 ส่วน Lot 2 ว่างได้ | ตั้งเป็น true ถ้าต้องการบังคับทั้งสองช่อง */
+var LOT2_REQUIRED=false;
+function missingLots(){
+  var m=[];
+  if(!isScreeningProcess(currentProcess))return m;
+  if(!String(ngLotNumber||'').trim())m.push({label:'เลข Lot 1',id:'ngLotInput'});
+  if(LOT2_REQUIRED&&!String(ngLotNumber2||'').trim())m.push({label:'เลข Lot 2',id:'ngLotInput2'});
+  return m;
+}
 function formatNum(n){return (n||0).toLocaleString('en-US')}
 
 function sumFlat(obj){
@@ -2214,7 +2224,7 @@ function buildNgContent(){
       var inp=document.createElement('input');
       inp.type='text';inp.className='num-input';inp.id=c[1];inp.placeholder='กรอก'+c[0]+'...';inp.autocomplete='off';
       inp.style.marginBottom='8px';inp.value=c[2]();
-      inp.oninput=function(){c[3](inp.value)};
+      inp.oninput=function(){c[3](inp.value);if(inp.value.trim())inp.classList.remove('flash-err');updateLiveSummary()};
       div.appendChild(inp);
     });
   }
@@ -2241,6 +2251,17 @@ function saveModal(type){
     var b=updateDtBadge();
     b.classList.remove('pop');void b.offsetWidth;b.classList.add('pop');
   }else{
+    var miss=missingLots();
+    if(miss.length){ // Screening ต้องกรอกเลข Lot ก่อนจึงบันทึกหน้า NG ได้
+      var el=$(miss[0].id);
+      showToast('⚠️ กรุณากรอก'+miss.map(function(x){return x.label}).join(' และ ')+' ก่อนบันทึก',true);
+      if(el){
+        try{el.scrollIntoView({behavior:'smooth',block:'center'})}catch(e){}
+        el.classList.remove('flash-err');void el.offsetWidth;el.classList.add('flash-err');
+        el.focus();
+      }
+      return;
+    }
     var i2=$('ngNoteInput');if(i2)ngNote=i2.value;
     renderNgButtons();
   }
@@ -2273,6 +2294,7 @@ function computeLiveSummary(){
   var oee=(avail!==null&&perf!==null&&qual!==null)?(avail*perf*qual/10000):null;
   var w=[];
   if(partValue&&!(cycle>0))w.push('ไม่พบ Cycle Time ของ Part นี้ใน Master — Productivity จะเป็น 0');
+  missingLots().forEach(function(x){w.push('ยังไม่ได้กรอก'+x.label+' (ในหน้างาน NG) — ต้องกรอกก่อนจึงจะบันทึกได้')});
   if(total>0&&ng>total)w.push('จำนวน NG ('+formatNum(ng)+') มากกว่าจำนวนชิ้นงานทั้งหมด ('+formatNum(total)+')');
   if(actual>0&&loss>actual)w.push('Losstime '+formatNum(loss)+' นาที เกินเวลาทำงานจริง '+formatNum(actual)+' นาที — เช็คว่ากรอกนาทีถูกต้องหรือไม่');
   if(actual>0&&wtSaved===null&&wtDeductN===0)w.push('ยังไม่ได้กดลบ Plan Downtime — เวลาทำงานจริงยังเท่ากับเวลาในกะ');
@@ -2376,6 +2398,15 @@ function submitForm(confirmed){
   if(!isFinite(totalPcs)||totalPcs<=0){flagField('totalPcs','⚠️ จำนวนชิ้นงานต้องมากกว่า 0');$('totalPcs').focus();return}
   if(!isFinite(actualTime)||actualTime<=0){flagField('wtBox','⚠️ เวลาทำงานจริงต้องมากกว่า 0 นาที');return}
   if(sumFlat(ngData)>totalPcs){flagField('issuesCard','⚠️ จำนวน NG ต้องไม่มากกว่าจำนวนชิ้นงานทั้งหมด');return}
+  var lotMiss=missingLots();
+  if(lotMiss.length){ // ไม่กรอกเลข Lot → แจ้งเตือน เปิดหน้า NG ให้กรอก และไม่บันทึก
+    closeSaveConfirm();
+    flagField('ngButtonsWrap','⚠️ กรุณากรอก'+lotMiss.map(function(x){return x.label}).join(' และ ')+' ในหน้าบันทึก NG ก่อนบันทึก');
+    var ms=getMachinesForProcess(currentProcess);
+    openNgMachineModal((ms&&ms.length)?ms[0]:null);
+    var li=$(lotMiss[0].id);if(li){li.classList.add('flash-err');li.focus()}
+    return;
+  }
   if(confirmed!==true){openSaveConfirm();return} // แสดงหน้าสรุปให้ตรวจก่อน แล้วบันทึกจริงเมื่อกดยืนยัน
 
   var isEdit=!!editRecordId,btn=$('submitBtn');
