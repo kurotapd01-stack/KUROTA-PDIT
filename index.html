@@ -312,12 +312,40 @@ textarea.num-input{resize:vertical;min-height:72px}
 /* ---- หน้ากราฟ OEE รายวัน ---- */
 .oee-page{position:fixed;inset:0;z-index:110;background:var(--bg);overflow-y:auto;padding:calc(12px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom));transition:opacity .2s ease}
 .oee-page.hidden{opacity:0;pointer-events:none}
-.oee-wrap{max-width:1200px;margin:0 auto}
+.oee-page .oee-wrap{transition:transform .3s cubic-bezier(.22,1,.36,1)}
+.oee-page.hidden .oee-wrap{transform:translateY(24px)}
+.oee-wrap{width:100%;margin:0 auto}
+/* อนิเมชันกราฟ: แท่งโตขึ้นจากด้านล่าง → เส้นค่อยๆ ลาก → จุดและตัวเลขค่อยๆ ขึ้น */
+.oee-anim .o-bar{transform-box:fill-box;transform-origin:50% 100%;animation:oeeGrow .7s cubic-bezier(.22,1,.36,1) both}
+.oee-anim .o-ln{stroke-dasharray:1;animation:oeeDraw 1.1s ease-out both}
+.oee-anim .o-fade{animation:oeeFade .45s ease both}
+.oee-anim .oee-table tr{animation:oeeRise .35s ease both}
+@keyframes oeeGrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes oeeDraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes oeeFade{from{opacity:0}to{opacity:1}} /* SVG: เฉพาะ opacity — ถ้าใช้ transform จะทับการหมุนตัวเลขในแท่ง */
+@keyframes oeeRise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.oee-anim .o-bar,.oee-anim .o-ln,.oee-anim .o-fade,.oee-anim .oee-table tr{animation:none}}
 .oee-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
 .oee-head .ttl{font-size:22px;font-weight:700;color:var(--ink);flex:1}
 .oee-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:12px}
 .oee-filters label{display:block;font-size:15px;color:var(--ink-tertiary);margin-bottom:4px}
 .oee-filters select{width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--input-border);border-radius:8px;font-size:17px;font-family:'Sarabun',sans-serif;color:var(--ink);background:#fff}
+.msel{position:relative}
+.msel-btn{width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--input-border);border-radius:8px;font-size:17px;font-family:'Sarabun',sans-serif;color:var(--ink);background:#fff;display:flex;align-items:center;gap:8px;cursor:pointer;text-align:left}
+.msel-btn .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.msel-btn .n{background:var(--primary);color:#fff;font-size:13px;font-weight:700;border-radius:10px;padding:1px 8px}
+.msel-btn .ar{color:var(--ink-faint);font-size:14px;transition:transform .2s ease}
+.msel.open .msel-btn{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-light)}
+.msel.open .msel-btn .ar{transform:rotate(180deg)}
+.msel-pop{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:20;background:#fff;border:1px solid var(--card-border);border-radius:10px;box-shadow:0 8px 24px rgba(15,23,42,.16);max-height:360px;display:flex;flex-direction:column;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .15s ease,transform .15s ease}
+.msel.open .msel-pop{opacity:1;transform:none;pointer-events:auto}
+.msel-q{margin:8px;padding:9px 12px;border:1px solid var(--input-border);border-radius:8px;font-size:16px;font-family:'Sarabun',sans-serif}
+.msel-list{overflow-y:auto}
+.msel-it{display:flex;align-items:center;gap:10px;min-height:46px;padding:8px 12px;font-size:17px;color:var(--ink);cursor:pointer;border-bottom:1px solid var(--divider)}
+.msel-it:hover{background:var(--bg-soft)}
+.msel-it .bx{width:22px;height:22px;flex-shrink:0;border:2px solid var(--input-border);border-radius:5px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:700}
+.msel-it.on .bx{background:var(--primary);border-color:var(--primary)}
+.msel-it.all{font-weight:600;color:var(--primary-text-on-light)}
 .oee-card{background:#fff;border:1px solid var(--card-border);border-radius:14px;padding:14px}
 .oee-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
 .oee-month{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:600;color:var(--ink)}
@@ -707,9 +735,9 @@ textarea.num-input{resize:vertical;min-height:72px}
       <div class="ttl" id="oeeTitle">OEE รายวัน</div>
     </div>
     <div class="oee-filters">
-      <div><label>Shift</label><select id="oeeShift" onchange="oeeState.shift=this.value;oeeRender()"><option value="">ทุกกะ</option><option value="Shift A">Shift A</option><option value="Shift B">Shift B</option></select></div>
-      <div><label>Name</label><select id="oeeName" onchange="oeeState.name=this.value;oeeRender()"></select></div>
-      <div><label>Process</label><select id="oeeProc" onchange="oeeState.proc=this.value;oeeLoad()"></select></div>
+      <div><label>Shift</label><div class="msel" id="oeeShift"></div></div>
+      <div><label>Name</label><div class="msel" id="oeeName"></div></div>
+      <div><label>Process</label><div class="msel" id="oeeProc"></div></div>
     </div>
     <div class="oee-card">
       <div class="oee-bar">
@@ -1841,25 +1869,62 @@ function oeeChipsHtml(m){
    ใช้สูตรเดียวกับ dailyOee() ในหน้าประวัติ | แท่ง OEE: ต่ำกว่า 85% = แดง, ตั้งแต่ 85% = เขียว
    ข้อมูลดึงทีละกระบวนการ (getRecordsByProcess) — ถ้าออฟไลน์จะใช้ข้อมูลที่เก็บไว้ในเครื่อง */
 var OEE_TARGET=85,oeeSeq=0;
-var oeeState={prod:'',proc:'',shift:'',name:'',month:'',table:false,recs:{},failed:0};
+var oeeState={prod:'',proc:[],shift:[],name:[],month:'',table:false,recs:{},failed:0};
 var thaiMonthShort=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 function oeeProcs(){return processesByProduct[currentProduct]||[]}
 function openOee(){
   if(!currentProduct)return;
   var s=oeeState,list=oeeProcs();
-  if(s.prod!==currentProduct){s.prod=currentProduct;s.name='';s.shift='';s.proc=''}
+  if(s.prod!==currentProduct){s.prod=currentProduct;s.name=[];s.shift=[];s.proc=[]}
   s.recs={};
-  if($('entryView').classList.contains('active')&&currentProcess)s.proc=currentProcess;
-  else if(s.proc&&list.indexOf(s.proc)===-1)s.proc='';
-  if(!s.proc&&list.length)s.proc=list[0];
+  s.proc=s.proc.filter(function(p){return list.indexOf(p)>-1});
+  if($('entryView').classList.contains('active')&&currentProcess)s.proc=[currentProcess];
+  if(!s.proc.length&&list.length)s.proc=[list[0]];
   if(!s.month)s.month=todayStr().slice(0,7);
   $('oeeTitle').textContent='OEE รายวัน · '+currentProduct;
-  $('oeeProc').innerHTML='<option value="*">ทุกกระบวนการ</option>'+list.map(function(p){return '<option value="'+esc(p)+'">'+esc(p)+'</option>'}).join('');
-  $('oeeProc').value=s.proc;$('oeeShift').value=s.shift;
+  mselRender('oeeShift',['Shift A','Shift B'],s.shift,'ทุกกะ',oeeRender);
+  mselRender('oeeProc',list,s.proc,'ทุกกระบวนการ',oeeLoad);
   $('oeeOverlay').classList.remove('hidden');
   oeeLoad();
 }
-function closeOee(){$('oeeOverlay').classList.add('hidden')}
+function closeOee(){mselClose();$('oeeOverlay').classList.add('hidden')}
+
+/* ---- ตัวเลือกแบบเลือกได้หลายรายการ (Shift / Name / Process)
+   ไม่ติ๊กเลย = ทั้งหมด | กด "ทั้งหมด" = ล้างที่เลือก | มีช่องค้นหาเมื่อรายการเกิน 8 ---- */
+var mselCfg={};
+function mselRender(id,items,sel,allLbl,onChange){
+  var box=$(id),cfg=mselCfg[id];
+  if(!cfg||!box.firstChild){
+    cfg=mselCfg[id]={q:''};
+    box.innerHTML='<button type="button" class="msel-btn"><span class="t"></span><span class="n"></span><span class="ar">▾</span></button><div class="msel-pop"><input class="msel-q" type="search" placeholder="🔍 ค้นหา..."><div class="msel-list"></div></div>';
+    box.querySelector('.msel-btn').onclick=function(e){e.stopPropagation();var o=box.classList.contains('open');mselClose();if(!o){box.classList.add('open');cfg.q='';box.querySelector('.msel-q').value='';mselList(id)}};
+    box.querySelector('.msel-pop').onclick=function(e){e.stopPropagation()};
+    box.querySelector('.msel-q').oninput=function(){cfg.q=this.value.trim().toLowerCase();mselList(id)};
+  }
+  cfg.items=items;cfg.sel=sel;cfg.all=allLbl;cfg.onChange=onChange;
+  box.querySelector('.msel-q').style.display=items.length>8?'':'none';
+  var t=box.querySelector('.t'),n=box.querySelector('.n');
+  t.textContent=!sel.length?allLbl:sel.join(', ');
+  n.textContent=sel.length>1?sel.length:'';n.style.display=sel.length>1?'':'none';
+  if(box.classList.contains('open'))mselList(id);
+}
+function mselList(id){
+  var cfg=mselCfg[id],L=$(id).querySelector('.msel-list');L.innerHTML='';
+  function row(lbl,on,cls,fn){
+    var d=document.createElement('div');d.className='msel-it'+(on?' on':'')+(cls||'');
+    d.innerHTML='<span class="bx">'+(on?'✓':'')+'</span><span>'+esc(lbl)+'</span>';
+    d.onclick=fn;L.appendChild(d);
+  }
+  row(cfg.all,!cfg.sel.length,' all',function(){cfg.sel.length=0;mselRender(id,cfg.items,cfg.sel,cfg.all,cfg.onChange);cfg.onChange()});
+  cfg.items.filter(function(x){return !cfg.q||x.toLowerCase().indexOf(cfg.q)>-1}).forEach(function(x){
+    row(x,cfg.sel.indexOf(x)>-1,'',function(){
+      var i=cfg.sel.indexOf(x);if(i>-1)cfg.sel.splice(i,1);else cfg.sel.push(x);
+      mselRender(id,cfg.items,cfg.sel,cfg.all,cfg.onChange);cfg.onChange();
+    });
+  });
+}
+function mselClose(){document.querySelectorAll('.msel.open').forEach(function(b){b.classList.remove('open')})}
+document.addEventListener('click',mselClose);
 function oeeMonth(d){
   var p=oeeState.month.split('-'),y=+p[0],m=+p[1]-1+d;
   y+=Math.floor(m/12);m=((m%12)+12)%12;
@@ -1876,7 +1941,7 @@ function oeeFetch(prod,proc){
 }
 function oeeLoad(){
   var s=oeeState,prod=currentProduct,seq=++oeeSeq;
-  var todo=(s.proc==='*'?oeeProcs():[s.proc]).filter(function(p){return !s.recs[p]});
+  var todo=(s.proc.length?s.proc:oeeProcs()).filter(function(p){return !s.recs[p]});
   s.failed=0;oeeRender();
   if(!todo.length)return;
   var i=0;
@@ -1887,24 +1952,23 @@ function oeeLoad(){
     var p=todo[i++];
     oeeFetch(prod,p).then(function(r){s.recs[p]=r},function(){s.failed++}).then(function(){
       if(seq!==oeeSeq)return;
-      oeeRender(true);next();
+      oeeRender(true,i<todo.length);next();
     });
   })();
 }
-function oeeRender(keepMsg){
-  var s=oeeState,procs=s.proc==='*'?oeeProcs():[s.proc];
+function oeeRender(keepMsg,noAnim){
+  var s=oeeState,procs=s.proc.length?s.proc:oeeProcs();
   var all=[];procs.forEach(function(p){if(s.recs[p])all=all.concat(s.recs[p])});
   // รายชื่อใน Name = คนที่เคยมีในข้อมูลของกระบวนการที่เลือก
   var names={};all.forEach(function(r){(r.employees||[]).forEach(function(n){if(n)names[n]=1})});
   var nl=Object.keys(names).sort();
-  if(s.name&&!names[s.name])nl.unshift(s.name);
-  $('oeeName').innerHTML='<option value="">ทุกคน</option>'+nl.map(function(n){return '<option value="'+esc(n)+'">'+esc(n)+'</option>'}).join('');
-  $('oeeName').value=s.name;
+  s.name.forEach(function(n){if(!names[n])nl.unshift(n)}); // คนที่เลือกไว้ยังอยู่ในรายการ แม้กระบวนการที่เลือกตอนนี้ไม่มีชื่อนั้น
+  mselRender('oeeName',nl,s.name,'ทุกคน',oeeRender);
   var mp=s.month.split('-'),y=+mp[0],m=+mp[1];
   $('oeeMonthLbl').textContent=thaiMonthNames[m-1]+' '+(y+543);
   $('oeeTgl').textContent=s.table?'ดูเป็นกราฟ':'ดูเป็นตาราง';
   var recs=all.filter(function(r){
-    return String(r.date).slice(0,7)===s.month&&(!s.shift||r.shift===s.shift)&&(!s.name||(r.employees||[]).indexOf(s.name)>-1);
+    return String(r.date).slice(0,7)===s.month&&(!s.shift.length||s.shift.indexOf(r.shift)>-1)&&(!s.name.length||(r.employees||[]).some(function(n){return s.name.indexOf(n)>-1}));
   });
   var byDay={};recs.forEach(function(r){var d=parseInt(String(r.date).slice(8,10),10);(byDay[d]=byDay[d]||[]).push(r)});
   var last=new Date(y,m,0).getDate(),today=todayStr();
@@ -1916,14 +1980,19 @@ function oeeRender(keepMsg){
   if(s.failed)$('oeeMsg').textContent='📴 โหลดข้อมูลไม่สำเร็จ '+s.failed+' กระบวนการ (ออฟไลน์หรือเน็ตช้า)';
   var c=$('oeeChart');
   if(!recs.length){c.innerHTML='<div class="empty-state">ไม่มีข้อมูลในเดือนนี้ตามตัวกรองที่เลือก</div>';return}
+  c.classList.toggle('oee-anim',!noAnim);
   c.innerHTML=s.table?oeeTableHtml(days):oeeSvg(days);
 }
+window.addEventListener('resize',function(){ // ขยาย/ย่อหน้าต่างบน PC: วาดกราฟใหม่ให้เต็มพื้นที่ (ไม่เล่นอนิเมชันซ้ำ)
+  clearTimeout(window.oeeRz);
+  window.oeeRz=setTimeout(function(){if(!$('oeeOverlay').classList.contains('hidden'))oeeRender(false,true)},150);
+});
 function oeeFmt(v){return v===null||v===undefined?'—':v.toFixed(2)+'%'}
 function oeeTableHtml(days){
-  var h='<table class="oee-table"><tr><th>วันที่</th><th>Availability</th><th>Performance</th><th>Quality</th><th>OEE</th></tr>';
+  var k=0,h='<table class="oee-table"><tr><th>วันที่</th><th>Availability</th><th>Performance</th><th>Quality</th><th>OEE</th></tr>';
   days.forEach(function(x){
     if(!x.m)return;var o=x.m.oee;
-    h+='<tr><td>'+x.lbl+'</td><td>'+oeeFmt(x.m.a)+'</td><td>'+oeeFmt(x.m.p)+'</td><td>'+oeeFmt(x.m.q)+'</td><td class="'+(o===null?'':(o>=OEE_TARGET?'ok':'bad'))+'">'+oeeFmt(o)+'</td></tr>';
+    h+='<tr style="animation-delay:'+Math.min(k++*30,600)+'ms"><td>'+x.lbl+'</td><td>'+oeeFmt(x.m.a)+'</td><td>'+oeeFmt(x.m.p)+'</td><td>'+oeeFmt(x.m.q)+'</td><td class="'+(o===null?'':(o>=OEE_TARGET?'ok':'bad'))+'">'+oeeFmt(o)+'</td></tr>';
   });
   return h+'</table>';
 }
@@ -1932,7 +2001,9 @@ function oeeSvg(days){
   var max=100;days.forEach(function(x){if(x.m)['a','p','q','oee'].forEach(function(k){if(x.m[k]!==null&&x.m[k]>max)max=x.m[k]})});
   max=Math.min(Math.ceil(max/10)*10,150);
   var step=Math.max(48,Math.floor(((($('oeeChart').clientWidth)||900)-56)/Math.max(days.length,1)));
-  var L=48,T=34,B=300,W=L+days.length*step+8,H=B+34,bw=Math.min(36,step*0.6);
+  var cw=($('oeeChart').clientWidth)||900,ch=window.innerHeight-$('oeeChart').getBoundingClientRect().top-70;
+  step=Math.max(48,(cw-56)/Math.max(days.length,1));
+  var L=48,T=34,B=Math.max(300,Math.min(ch,900))-34,W=L+days.length*step+8,H=B+34,bw=Math.min(56,step*0.55);
   function X(i){return L+i*step+step/2}
   function Y(v){return B-(v/max)*(B-T)}
   var o='<svg width="'+W+'" height="'+H+'" font-family="Sarabun,sans-serif">';
@@ -1941,9 +2012,10 @@ function oeeSvg(days){
     o+='<text x="'+X(i)+'" y="'+(B+20)+'" text-anchor="middle" font-size="12" fill="#3E5975">'+x.lbl+'</text>';
     var v=x.m&&x.m.oee;if(v===null||v===undefined)return;
     var y=Y(v),h=B-y,xx=X(i)-bw/2;
-    o+='<rect x="'+xx+'" y="'+y+'" width="'+bw+'" height="'+h+'" rx="4" fill="'+(v>=OEE_TARGET?COL.ok:COL.bad)+'"><title>OEE '+v.toFixed(2)+'%</title></rect>';
-    o+=h>46?'<text transform="translate('+(X(i)+4)+','+(B-8)+') rotate(-90)" text-anchor="start" font-size="11" font-weight="700" fill="#fff">'+v.toFixed(2)+'%</text>'
-           :'<text x="'+X(i)+'" y="'+(y-4)+'" text-anchor="middle" font-size="11" font-weight="700" fill="'+COL.bad+'">'+v.toFixed(2)+'%</text>';
+    var dl=i*45;
+    o+='<rect class="o-bar" style="animation-delay:'+dl+'ms" x="'+xx+'" y="'+y+'" width="'+bw+'" height="'+h+'" rx="4" fill="'+(v>=OEE_TARGET?COL.ok:COL.bad)+'"><title>OEE '+v.toFixed(2)+'%</title></rect>';
+    o+=h>46?'<text class="o-fade" style="animation-delay:'+(dl+500)+'ms" transform="translate('+(X(i)+4)+','+(B-8)+') rotate(-90)" text-anchor="start" font-size="11" font-weight="700" fill="#fff">'+v.toFixed(2)+'%</text>'
+           :'<text class="o-fade" style="animation-delay:'+(dl+500)+'ms" x="'+X(i)+'" y="'+(y-4)+'" text-anchor="middle" font-size="11" font-weight="700" fill="'+COL.bad+'">'+v.toFixed(2)+'%</text>';
   });
   o+='<line x1="'+L+'" x2="'+(W-4)+'" y1="'+Y(OEE_TARGET)+'" y2="'+Y(OEE_TARGET)+'" stroke="#334155" stroke-dasharray="6 4" stroke-width="1.5"/><text x="'+(W-6)+'" y="'+(Y(OEE_TARGET)-5)+'" text-anchor="end" font-size="12" fill="#334155">เป้า '+OEE_TARGET+'%</text>';
   [['a',-6],['p',-6],['q',12]].forEach(function(k){
@@ -1952,10 +2024,11 @@ function oeeSvg(days){
       var v=x.m&&x.m[k[0]];
       if(v===null||v===undefined||!x.m){d+=' ';return}
       d+=(/\d$/.test(d)?' L':' M')+X(i)+' '+Y(v);
-      pts+='<circle cx="'+X(i)+'" cy="'+Y(v)+'" r="3.5" fill="'+COL[k[0]]+'"/>';
-      lab+='<text x="'+X(i)+'" y="'+(Y(v)+k[1])+'" text-anchor="middle" font-size="10.5" font-weight="700" fill="'+COL[k[0]]+'">'+v.toFixed(2)+'%</text>';
+      var fd=' class="o-fade" style="animation-delay:'+(700+i*60)+'ms"';
+      pts+='<circle'+fd+' cx="'+X(i)+'" cy="'+Y(v)+'" r="3.5" fill="'+COL[k[0]]+'"/>';
+      lab+='<text'+fd+' x="'+X(i)+'" y="'+(Y(v)+k[1])+'" text-anchor="middle" font-size="10.5" font-weight="700" fill="'+COL[k[0]]+'">'+v.toFixed(2)+'%</text>';
     });
-    o+='<path d="'+d.trim()+'" fill="none" stroke="'+COL[k[0]]+'" stroke-width="2"/>'+pts+lab;
+    o+='<path class="o-ln" pathLength="1" style="animation-delay:500ms" d="'+d.trim()+'" fill="none" stroke="'+COL[k[0]]+'" stroke-width="2"/>'+pts+lab;
   });
   o+='</svg><div class="oee-legend"><span><i style="background:'+COL.a+'"></i>Availability</span><span><i style="background:'+COL.p+'"></i>Performance</span><span><i style="background:'+COL.q+'"></i>Quality</span><span><i style="background:'+COL.ok+'"></i>OEE ≥ '+OEE_TARGET+'%</span><span><i style="background:'+COL.bad+'"></i>OEE &lt; '+OEE_TARGET+'%</span></div>';
   return o;
