@@ -346,6 +346,10 @@ textarea.num-input{resize:vertical;min-height:72px}
 .msel-it .bx{width:22px;height:22px;flex-shrink:0;border:2px solid var(--input-border);border-radius:5px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:700}
 .msel-it.on .bx{background:var(--primary);border-color:var(--primary)}
 .msel-it.all{font-weight:600;color:var(--primary-text-on-light)}
+.oee-dates{display:flex;align-items:center;gap:6px}
+.oee-dates .msel-btn{justify-content:center;padding:8px 6px;font-size:16px}
+.oee-dates .sep{color:var(--ink-faint)}
+#dateOverlay{z-index:120} /* ปฏิทินต้องขึ้นเหนือหน้ากราฟ OEE */
 .oee-card{background:#fff;border:1px solid var(--card-border);border-radius:14px;padding:14px}
 .oee-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
 .oee-month{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:600;color:var(--ink)}
@@ -738,6 +742,7 @@ textarea.num-input{resize:vertical;min-height:72px}
       <div><label>Shift</label><div class="msel" id="oeeShift"></div></div>
       <div><label>Name</label><div class="msel" id="oeeName"></div></div>
       <div><label>Process</label><div class="msel" id="oeeProc"></div></div>
+      <div><label>วันที่</label><div class="oee-dates"><button type="button" class="msel-btn" id="oeeFrom" onclick="oeePickDate('from')"></button><span class="sep">–</span><button type="button" class="msel-btn" id="oeeTo" onclick="oeePickDate('to')"></button></div></div>
     </div>
     <div class="oee-card">
       <div class="oee-bar">
@@ -1359,7 +1364,7 @@ function openDatePicker(){
   renderCalendar();
   $('dateOverlay').classList.remove('hidden');
 }
-function closeDatePicker(){$('dateOverlay').classList.add('hidden')}
+function closeDatePicker(){calTarget=null;$('dateOverlay').classList.add('hidden')}
 function calChangeMonth(d){
   calViewMonth+=d;
   if(calViewMonth<0){calViewMonth=11;calViewYear--}
@@ -1367,7 +1372,16 @@ function calChangeMonth(d){
   renderCalendar();
 }
 function calGoToday(){selectCalendarDate(todayStr())}
-function selectCalendarDate(iso){setDateValue(iso);closeDatePicker()}
+function selectCalendarDate(iso){
+  if(calTarget){var f=calTarget;calTarget=null;closeDatePicker();f(iso);return} // เรียกจากหน้ากราฟ OEE
+  setDateValue(iso);closeDatePicker();
+}
+var calTarget=null,calSel='';
+function openDatePickerFor(iso,cb){ // ใช้ปฏิทินเดิมเลือกวันที่ให้ส่วนอื่น (ไม่แตะวันที่ในฟอร์มบันทึก)
+  calTarget=cb;calSel=iso;
+  var p=iso.split('-');calViewYear=+p[0];calViewMonth=+p[1]-1;
+  renderCalendar();$('dateOverlay').classList.remove('hidden');
+}
 
 function renderCalendar(){
   $('calTitle').textContent=thaiMonthNames[calViewMonth]+' '+(calViewYear+543);
@@ -1375,7 +1389,7 @@ function renderCalendar(){
   thaiWeekdayShort.forEach(function(w){var s=document.createElement('span');s.textContent=w;wd.appendChild(s)});
 
   var grid=$('calGrid');grid.innerHTML='';
-  var selected=$('dateField').value,today=todayStr();
+  var selected=calTarget?calSel:$('dateField').value,today=todayStr();
   var startWeekday=new Date(Date.UTC(calViewYear,calViewMonth,1)).getUTCDay();
   var daysInMonth=new Date(Date.UTC(calViewYear,calViewMonth+1,0)).getUTCDate();
   var daysInPrev=new Date(Date.UTC(calViewYear,calViewMonth,0)).getUTCDate();
@@ -1869,7 +1883,7 @@ function oeeChipsHtml(m){
    ใช้สูตรเดียวกับ dailyOee() ในหน้าประวัติ | แท่ง OEE: ต่ำกว่า 85% = แดง, ตั้งแต่ 85% = เขียว
    ข้อมูลดึงทีละกระบวนการ (getRecordsByProcess) — ถ้าออฟไลน์จะใช้ข้อมูลที่เก็บไว้ในเครื่อง */
 var OEE_TARGET=85,oeeSeq=0;
-var oeeState={prod:'',proc:[],shift:[],name:[],month:'',table:false,recs:{},failed:0};
+var oeeState={prod:'',proc:[],shift:[],name:[],from:'',to:'',table:false,recs:{},failed:0};
 var thaiMonthShort=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 function oeeProcs(){return processesByProduct[currentProduct]||[]}
 function openOee(){
@@ -1880,7 +1894,7 @@ function openOee(){
   s.proc=s.proc.filter(function(p){return list.indexOf(p)>-1});
   if($('entryView').classList.contains('active')&&currentProcess)s.proc=[currentProcess];
   if(!s.proc.length&&list.length)s.proc=[list[0]];
-  if(!s.month)s.month=todayStr().slice(0,7);
+  if(!s.from){s.from=todayStr().slice(0,8)+'01';s.to=todayStr()} // เริ่มต้น: วันที่ 1 ของเดือนนี้ ถึงวันนี้
   $('oeeTitle').textContent='OEE รายวัน · '+currentProduct;
   mselRender('oeeShift',['Shift A','Shift B'],s.shift,'ทุกกะ',oeeRender);
   mselRender('oeeProc',list,s.proc,'ทุกกระบวนการ',oeeLoad);
@@ -1925,10 +1939,23 @@ function mselList(id){
 }
 function mselClose(){document.querySelectorAll('.msel.open').forEach(function(b){b.classList.remove('open')})}
 document.addEventListener('click',mselClose);
-function oeeMonth(d){
-  var p=oeeState.month.split('-'),y=+p[0],m=+p[1]-1+d;
-  y+=Math.floor(m/12);m=((m%12)+12)%12;
-  oeeState.month=y+'-'+pad2(m+1);oeeRender();
+function oeeIso(dt){return dt.getUTCFullYear()+'-'+pad2(dt.getUTCMonth()+1)+'-'+pad2(dt.getUTCDate())}
+function oeeUtc(iso){var p=iso.split('-');return new Date(Date.UTC(+p[0],+p[1]-1,+p[2]))}
+function oeeDateLbl(iso){var p=iso.split('-');return (+p[2])+' '+thaiMonthShort[+p[1]-1]+' '+String(+p[0]+543).slice(2)}
+function oeeMonth(d){ // ‹ › = เลื่อนทั้งเดือน (วันที่ 1 ถึงสิ้นเดือน หรือถึงวันนี้ถ้าเป็นเดือนปัจจุบัน)
+  var p=oeeState.from.split('-'),first=new Date(Date.UTC(+p[0],+p[1]-1+d,1));
+  var last=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0));
+  oeeState.from=oeeIso(first);oeeState.to=oeeIso(last);
+  if(oeeState.to>todayStr()&&oeeState.from<=todayStr())oeeState.to=todayStr();
+  oeeRender();
+}
+function oeePickDate(which){
+  var s=oeeState;
+  openDatePickerFor(s[which],function(iso){
+    s[which]=iso;
+    if(s.from>s.to){if(which==='from')s.to=iso;else s.from=iso} // กันช่วงกลับด้าน
+    oeeRender();
+  });
 }
 function oeeFetch(prod,proc){
   var key=LS_CACHE+'getRecordsByProcess|'+JSON.stringify([prod,proc]);
@@ -1964,22 +1991,23 @@ function oeeRender(keepMsg,noAnim){
   var nl=Object.keys(names).sort();
   s.name.forEach(function(n){if(!names[n])nl.unshift(n)}); // คนที่เลือกไว้ยังอยู่ในรายการ แม้กระบวนการที่เลือกตอนนี้ไม่มีชื่อนั้น
   mselRender('oeeName',nl,s.name,'ทุกคน',oeeRender);
-  var mp=s.month.split('-'),y=+mp[0],m=+mp[1];
-  $('oeeMonthLbl').textContent=thaiMonthNames[m-1]+' '+(y+543);
+  var fp=s.from.split('-'),tp=s.to.split('-');
+  $('oeeFrom').textContent=oeeDateLbl(s.from);$('oeeTo').textContent=oeeDateLbl(s.to);
+  $('oeeMonthLbl').textContent=(fp[0]===tp[0]&&fp[1]===tp[1]&&+fp[2]===1)?thaiMonthNames[+fp[1]-1]+' '+(+fp[0]+543):oeeDateLbl(s.from)+' – '+oeeDateLbl(s.to);
   $('oeeTgl').textContent=s.table?'ดูเป็นกราฟ':'ดูเป็นตาราง';
   var recs=all.filter(function(r){
-    return String(r.date).slice(0,7)===s.month&&(!s.shift.length||s.shift.indexOf(r.shift)>-1)&&(!s.name.length||(r.employees||[]).some(function(n){return s.name.indexOf(n)>-1}));
+    var dd=String(r.date).slice(0,10);return dd>=s.from&&dd<=s.to&&(!s.shift.length||s.shift.indexOf(r.shift)>-1)&&(!s.name.length||(r.employees||[]).some(function(n){return s.name.indexOf(n)>-1}));
   });
-  var byDay={};recs.forEach(function(r){var d=parseInt(String(r.date).slice(8,10),10);(byDay[d]=byDay[d]||[]).push(r)});
-  var last=new Date(y,m,0).getDate(),today=todayStr();
-  if(today.slice(0,7)===s.month)last=parseInt(today.slice(8,10),10);
-  else if(s.month>today.slice(0,7))last=0;
-  var days=[];for(var d=1;d<=last;d++)days.push({d:d,lbl:d+' '+thaiMonthShort[m-1],m:byDay[d]?dailyOee(byDay[d]):null});
-  $('oeeSum').innerHTML=recs.length?'<span class="oee-chip">ทั้งเดือน</span>'+oeeChipsHtml(dailyOee(recs)):'';
+  var byDay={};recs.forEach(function(r){var d=String(r.date).slice(0,10);(byDay[d]=byDay[d]||[]).push(r)});
+  var days=[],end=oeeUtc(s.to);
+  for(var dt=oeeUtc(s.from);dt<=end;dt=new Date(dt.getTime()+864e5)){
+    var iso=oeeIso(dt);days.push({d:dt.getUTCDate(),lbl:dt.getUTCDate()+' '+thaiMonthShort[dt.getUTCMonth()],m:byDay[iso]?dailyOee(byDay[iso]):null});
+  }
+  $('oeeSum').innerHTML=recs.length?'<span class="oee-chip">ทั้งช่วง</span>'+oeeChipsHtml(dailyOee(recs)):'';
   if(!keepMsg)$('oeeMsg').textContent='';
   if(s.failed)$('oeeMsg').textContent='📴 โหลดข้อมูลไม่สำเร็จ '+s.failed+' กระบวนการ (ออฟไลน์หรือเน็ตช้า)';
   var c=$('oeeChart');
-  if(!recs.length){c.innerHTML='<div class="empty-state">ไม่มีข้อมูลในเดือนนี้ตามตัวกรองที่เลือก</div>';return}
+  if(!recs.length){c.innerHTML='<div class="empty-state">ไม่มีข้อมูลในช่วงวันที่นี้ตามตัวกรองที่เลือก</div>';return}
   c.classList.toggle('oee-anim',!noAnim);
   c.innerHTML=s.table?oeeTableHtml(days):oeeSvg(days);
 }
